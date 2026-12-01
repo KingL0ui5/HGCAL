@@ -58,6 +58,7 @@ class BaseEvaluator(ABC, Generic[ModelT]):
         self.split = str(args.split)
         self.num_workers = int(args.num_workers)
         self.max_events = int(args.max_events) if args.max_events is not None else None
+        self.run_tag = str(args.run_tag)
         self.clustering_parameters = ClusteringParameters(
             algorithm=str(args.clustering),
             distance_threshold=float(args.distance_threshold),
@@ -109,6 +110,7 @@ class BaseEvaluator(ABC, Generic[ModelT]):
         parser.add_argument("--metrics-output", type=Path, default=None)
         parser.add_argument("--num-workers", type=int, default=2)
         parser.add_argument("--max-events", type=int, default=None)
+        parser.add_argument("--run-tag", default="")
         parser.add_argument(
             "--distance-threshold", type=float, default=defaults.distance_threshold
         )
@@ -177,6 +179,7 @@ class BaseEvaluator(ABC, Generic[ModelT]):
         return (
             EVAL_DATA_DIR
             / f"{self.output_prefix}_runs"
+            / self.run_tag
             / f"{self.output_prefix}_{run_tag}_{kind}.{suffix}"
         )
 

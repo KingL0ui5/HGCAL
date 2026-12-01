@@ -122,6 +122,7 @@ def train(
     run_name: str,
     output_dir: Path,
     loss_name: str,
+    run_tag: str,
 ) -> None:
 
     optimizer = optim.AdamW(
@@ -130,7 +131,7 @@ def train(
         weight_decay=config.weight_decay,
     )
 
-    writer = tensorboard.SummaryWriter(f"runs/{run_name}")
+    writer = tensorboard.SummaryWriter(Path("runs") / run_tag / run_name)
     best_validation_loss = float("inf")
     global_step = 0
 
@@ -199,7 +200,7 @@ def train(
     plot_losses(
         train_losses,
         validation_losses,
-        TRAINING_OUTPUT_DIR / f"{run_name}_loss.png",
+        TRAINING_OUTPUT_DIR / run_tag / f"{run_name}_loss.png",
         learning_rates,
         validation_roc_aucs,
     )
@@ -219,6 +220,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output-dir", type=Path, default=Path("trained_models/spatial_transformer")
     )
+    parser.add_argument(
+        "--run-tag",
+        default="",
+        help="subfolder for checkpoints, plots and TensorBoard logs, e.g. 4dEmbedding80epoch",
+    )
 
     return parser.parse_args()
 
@@ -233,7 +239,8 @@ def main() -> None:
     )
     model_config = SpatialConfig(out_dim=int(args.out_dim))
     loss_name = str(args.loss)
-    output_dir = Path(args.output_dir)
+    run_tag = str(args.run_tag)
+    output_dir = Path(args.output_dir) / run_tag
     torch.manual_seed(train_config.seed)
 
     device = select_device()
@@ -268,6 +275,7 @@ def main() -> None:
         run_name,
         output_dir,
         loss_name,
+        run_tag,
     )
 
 

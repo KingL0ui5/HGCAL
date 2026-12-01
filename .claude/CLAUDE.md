@@ -27,4 +27,6 @@ The HPC host is `ll3023@login.cx3.hpc.imperial.ac.uk`, project dir `~/HGCAL`
 - Model checkpoints and configs (`*_best.pt`, `*_last.pt`, `*_config.json`) go in the matching
   experiment folder: `trained_models/spatial_transformer/` for `spatial_*` and
   `trained_models/geo_transformer/` for `geo_*`. Training writes them there by default.
+- Runs submitted with `RUN_TAG=<tag>` write into a `<tag>/` subfolder of each of these
+  folders (and of `trained_models/training_output/` and `runs/`). Keep that subfolder locally.
 - Only pull what is new: `rsync -avz --ignore-existing` against the destination folder.

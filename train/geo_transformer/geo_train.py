@@ -235,6 +235,7 @@ def train(
     run_name: str,
     steps_per_epoch: int,
     loss_name: str,
+    run_tag: str,
 ) -> None:
 
     output_dir = Path(config.output_dir)
@@ -242,7 +243,7 @@ def train(
 
     optimizer = build_optimizer(model, config)
     scheduler = build_scheduler(optimizer, config, config.n_epochs * steps_per_epoch)
-    writer = tensorboard.SummaryWriter(f"runs/{run_name}")
+    writer = tensorboard.SummaryWriter(Path("runs") / run_tag / run_name)
 
     best_validation_loss = float("inf")
     global_step = 0
@@ -312,7 +313,7 @@ def train(
     plot_losses(
         train_losses,
         validation_losses,
-        TRAINING_OUTPUT_DIR / f"{run_name}_loss.png",
+        TRAINING_OUTPUT_DIR / run_tag / f"{run_name}_loss.png",
         learning_rates,
         validation_roc_aucs,
     )
@@ -328,6 +329,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--num-workers", type=int, default=defaults.num_workers)
     parser.add_argument("--out-dim", type=int, default=ModelConfig().out_dim)
     parser.add_argument("--output-dir", default=defaults.output_dir)
+    parser.add_argument(
+        "--run-tag",
+        default="",
+        help="subfolder for checkpoints, plots and TensorBoard logs, e.g. 4dEmbedding80epoch",
+    )
     parser.add_argument("--no-bf16", action="store_true")
 
     return parser.parse_args()
@@ -335,12 +341,13 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    run_tag = str(args.run_tag)
     train_config = TrainConfig(
         batch_size=int(args.batch_size),
         learning_rate=float(args.lr),
         n_epochs=int(args.epochs),
         num_workers=int(args.num_workers),
-        output_dir=str(args.output_dir),
+        output_dir=str(Path(args.output_dir) / run_tag),
         use_bf16=not args.no_bf16,
     )
 
@@ -389,6 +396,7 @@ def main() -> None:
         run_name,
         count_steps(splits["train"], train_config.batch_size),
         loss_config.name,
+        run_tag,
     )
 
 

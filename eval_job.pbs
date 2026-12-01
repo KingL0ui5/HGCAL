@@ -24,6 +24,8 @@ SPATIAL_MODULE="evals.spatial_transformer.spatial_eval"
 EVAL_SET="${EVAL_SET:-all}"
 CLUSTERINGS="${CLUSTERINGS:-clue agglomerative}"
 EXTRA_ARGS="${EXTRA_ARGS:-}"
+RUN_TAG="${RUN_TAG:-}"
+TAG_DIR="${RUN_TAG:+/$RUN_TAG}"
 BOOST_MODULE="${BOOST_MODULE:-Boost/1.88.0-GCC-14.3.0}"
 
 uses_clue=false
@@ -38,7 +40,7 @@ if [ "$uses_clue" = true ] && [ -n "$BOOST_MODULE" ]; then
 fi
 
 latest_checkpoint() {
-    ls trained_models/"$1"/"$2"_"$3"_*_best.pt 2>/dev/null | sort | tail -n 1 || true
+    ls trained_models/"$1$TAG_DIR"/"$2"_"$3"_*_best.pt 2>/dev/null | sort | tail -n 1 || true
 }
 
 GEO_EVALS=(
@@ -58,7 +60,7 @@ case "$EVAL_SET" in
     *) echo "unknown EVAL_SET: $EVAL_SET (use all, spatial or geo)" >&2; exit 1 ;;
 esac
 
-mkdir -p evals/data/geo_transformer_runs evals/data/spatial_transformer_runs
+mkdir -p evals/data/geo_transformer_runs"$TAG_DIR" evals/data/spatial_transformer_runs"$TAG_DIR"
 
 uv sync --frozen
 
@@ -80,8 +82,8 @@ for entry in "${EVALS[@]}"; do
     fi
 
     case "$module" in
-        "$SPATIAL_MODULE") runs_dir="evals/data/spatial_transformer_runs" ;;
-        *) runs_dir="evals/data/geo_transformer_runs" ;;
+        "$SPATIAL_MODULE") runs_dir="evals/data/spatial_transformer_runs$TAG_DIR" ;;
+        *) runs_dir="evals/data/geo_transformer_runs$TAG_DIR" ;;
     esac
 
     run_name="$(basename "$checkpoint" .pt)"
@@ -90,7 +92,7 @@ for entry in "${EVALS[@]}"; do
         echo "=== evaluating $checkpoint with $module ($clustering) ==="
 
         # shellcheck disable=SC2086
-        if ! .venv/bin/python -m "$module" --checkpoint "$checkpoint" --clustering "$clustering" $EXTRA_ARGS 2>&1 | tee "$runs_dir/eval_${run_name}_${clustering}_${PBS_JOBID}.out"; then
+        if ! .venv/bin/python -m "$module" --checkpoint "$checkpoint" --clustering "$clustering" --run-tag "$RUN_TAG" $EXTRA_ARGS 2>&1 | tee "$runs_dir/eval_${run_name}_${clustering}_${PBS_JOBID}.out"; then
             echo "eval failed: $checkpoint ($clustering)" >&2
             failed=$((failed + 1))
         fi
