@@ -31,6 +31,7 @@ def available_backends() -> list[str]:
     return list(clue.backends)
 
 
+MAX_DIMENSIONS = 4
 _BACKEND_PRIORITY = ["gpu cuda", "gpu hip", "cpu tbb", "cpu openmp", "cpu serial"]
 
 
@@ -118,6 +119,13 @@ def run_clue(
     selected = probe_backend(backend, device_id) if backend == "auto" else backend
 
     n_dim = coords.shape[1]
+
+    if n_dim > MAX_DIMENSIONS:
+        raise ValueError(
+            f"CLUEstering's Python bindings support at most {MAX_DIMENSIONS} "
+            f"dimensions, got {n_dim}. Use agglomerative clustering instead."
+        )
+
     data = [np.ascontiguousarray(coords[:, i], dtype=np.float32) for i in range(n_dim)]
     data.append(np.ascontiguousarray(weights, dtype=np.float32))
 

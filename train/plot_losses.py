@@ -3,7 +3,7 @@ from pathlib import Path
 
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
-from train.train_utils import plot_losses
+from train.train_utils import ROC_AUC_TAG, plot_losses
 
 EPOCH_LOSS_TAG = "Loss/epoch"
 LEARNING_RATE_TAG = "LearningRate"
@@ -26,6 +26,7 @@ def plot_run(run_dir: Path, output_dir: Path) -> Path | None:
     train_losses = epoch_scalars(run_dir / "Loss_epoch_train")
     validation_losses = epoch_scalars(run_dir / "Loss_epoch_validation")
     learning_rates = epoch_scalars(run_dir, LEARNING_RATE_TAG)
+    validation_roc_aucs = epoch_scalars(run_dir, ROC_AUC_TAG)
     n_epochs = min(len(train_losses), len(validation_losses))
 
     if n_epochs == 0:
@@ -37,6 +38,7 @@ def plot_run(run_dir: Path, output_dir: Path) -> Path | None:
         validation_losses[:n_epochs],
         output_path,
         learning_rates[:n_epochs],
+        validation_roc_aucs[:n_epochs],
     )
 
     return output_path

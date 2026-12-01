@@ -19,6 +19,7 @@ uv sync --frozen
 SPATIAL_MODULE="train.spatial_transformer.train"
 GEO_MODULE="train.geo_transformer.geo_train"
 EPOCHS="${EPOCHS:-50}"
+OUT_DIM="${OUT_DIM:-3}"
 
 RUNS=(
     "$SPATIAL_MODULE infonce trained_models/spatial_transformer"
@@ -35,6 +36,6 @@ if [ "$RUN_INDEX" -ge "${#RUNS[@]}" ]; then
 fi
 
 read -r module loss output_dir <<< "${RUNS[$RUN_INDEX]}"
-echo "=== run $RUN_INDEX: $module --loss $loss --epochs $EPOCHS -> $output_dir ==="
+echo "=== run $RUN_INDEX: $module --loss $loss --epochs $EPOCHS --out-dim $OUT_DIM -> $output_dir ==="
 
-.venv/bin/python -m "$module" --loss "$loss" --epochs "$EPOCHS" --output-dir "$output_dir"
+.venv/bin/python -m "$module" --loss "$loss" --epochs "$EPOCHS" --out-dim "$OUT_DIM" --output-dir "$output_dir"

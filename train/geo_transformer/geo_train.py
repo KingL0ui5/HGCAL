@@ -23,7 +23,14 @@ from data import (
 )
 from losses import build_loss
 from models.geo_transformer import GeoTransformer
-from train.train_utils import TRAINING_OUTPUT_DIR, plot_losses, select_device
+from train.train_utils import (
+    NORMALIZED_EMBEDDING_LOSSES,
+    ROC_AUC_TAG,
+    TRAINING_OUTPUT_DIR,
+    PairwiseRocAuc,
+    plot_losses,
+    select_device,
+)
 
 FEATURE_NAMES = ["x", "y", "z", "energy", "eta", "sin_phi", "cos_phi"]
 GEOMETRIC_FEATURE_INDICES = [0, 1, 2, 4, 5, 6]
@@ -163,6 +170,7 @@ def run_epoch(
     scheduler: LambdaLR | None = None,
     writer: tensorboard.SummaryWriter | None = None,
     global_step: int = 0,
+    roc_auc: PairwiseRocAuc | None = None,
 ) -> tuple[float, int]:
 
     is_training = optimizer is not None
@@ -185,6 +193,9 @@ def run_epoch(
                 embeddings = model(batch)
 
             loss = loss_fn(embeddings, batch)
+
+            if roc_auc is not None:
+                roc_auc.add(embeddings, batch.y, batch.batch)
 
             if optimizer is not None:
                 optimizer.zero_grad(set_to_none=True)
@@ -223,6 +234,7 @@ def train(
     device: torch.device,
     run_name: str,
     steps_per_epoch: int,
+    loss_name: str,
 ) -> None:
 
     output_dir = Path(config.output_dir)
@@ -237,6 +249,7 @@ def train(
     train_losses: list[float] = []
     validation_losses: list[float] = []
     learning_rates: list[float] = []
+    validation_roc_aucs: list[float] = []
 
     for epoch in range(config.n_epochs):
         start_time = time.perf_counter()
@@ -255,18 +268,28 @@ def train(
             global_step=global_step,
         )
 
-        validation_loss, _ = run_epoch(
-            model, validation_loader, loss_fn, device, config
+        validation_roc_auc = PairwiseRocAuc(
+            normalize=loss_name in NORMALIZED_EMBEDDING_LOSSES, seed=config.seed
         )
+        validation_loss, _ = run_epoch(
+            model,
+            validation_loader,
+            loss_fn,
+            device,
+            config,
+            roc_auc=validation_roc_auc,
+        )
+        roc_auc = validation_roc_auc.compute()
 
         train_losses.append(train_loss)
         validation_losses.append(validation_loss)
         learning_rates.append(learning_rate)
+        validation_roc_aucs.append(roc_auc)
         seconds = time.perf_counter() - start_time
         is_best = validation_loss < best_validation_loss
         print(
             f"  train loss {train_loss:.4f} | val loss {validation_loss:.4f} "
-            f"| lr {learning_rate:.2e} | {seconds:.0f}s{' *best*' if is_best else ''}"
+            f"| val ROC AUC {roc_auc:.4f} | lr {learning_rate:.2e} | {seconds:.0f}s{' *best*' if is_best else ''}"
         )
 
         writer.add_scalars(
@@ -276,6 +299,7 @@ def train(
         )
 
         writer.add_scalar("LearningRate", learning_rate, epoch + 1)
+        writer.add_scalar(ROC_AUC_TAG, roc_auc, epoch + 1)
         writer.flush()
 
         if is_best:
@@ -290,6 +314,7 @@ def train(
         validation_losses,
         TRAINING_OUTPUT_DIR / f"{run_name}_loss.png",
         learning_rates,
+        validation_roc_aucs,
     )
 
 
@@ -301,6 +326,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=defaults.batch_size)
     parser.add_argument("--lr", type=float, default=defaults.learning_rate)
     parser.add_argument("--num-workers", type=int, default=defaults.num_workers)
+    parser.add_argument("--out-dim", type=int, default=ModelConfig().out_dim)
     parser.add_argument("--output-dir", default=defaults.output_dir)
     parser.add_argument("--no-bf16", action="store_true")
 
@@ -318,7 +344,7 @@ def main() -> None:
         use_bf16=not args.no_bf16,
     )
 
-    model_config = ModelConfig()
+    model_config = ModelConfig(out_dim=int(args.out_dim))
     loss_config = LossConfig(name=str(args.loss))
     torch.manual_seed(train_config.seed)
 
@@ -362,6 +388,7 @@ def main() -> None:
         device,
         run_name,
         count_steps(splits["train"], train_config.batch_size),
+        loss_config.name,
     )
 
 

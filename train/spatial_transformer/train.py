@@ -13,7 +13,10 @@ from data import IGNORE_LABEL
 from losses import build_loss
 from models.spatial_transformer import SpatialConfig, SpatialTransformer
 from train.train_utils import (
+    NORMALIZED_EMBEDDING_LOSSES,
+    ROC_AUC_TAG,
     TRAINING_OUTPUT_DIR,
+    PairwiseRocAuc,
     TrainConfig,
     batch_to_device,
     build_loaders,
@@ -61,6 +64,7 @@ def run_epoch(
     optimizer: optim.Optimizer | None = None,
     writer: tensorboard.SummaryWriter | None = None,
     global_step: int = 0,
+    roc_auc: PairwiseRocAuc | None = None,
 ) -> tuple[float, int]:
 
     start_time = time.perf_counter()
@@ -76,6 +80,9 @@ def run_epoch(
             embeddings = model(batch["features"], batch["padding_mask"])
             flat_embeddings, flat_batch = flatten_batch(embeddings, batch)
             loss = loss_fn(flat_embeddings, flat_batch)
+
+            if roc_auc is not None:
+                roc_auc.add(flat_embeddings, flat_batch.y, flat_batch.batch)
 
             if optimizer is not None:
                 optimizer.zero_grad(set_to_none=True)
@@ -114,6 +121,7 @@ def train(
     device: torch.device,
     run_name: str,
     output_dir: Path,
+    loss_name: str,
 ) -> None:
 
     optimizer = optim.AdamW(
@@ -129,6 +137,7 @@ def train(
     train_losses: list[float] = []
     validation_losses: list[float] = []
     learning_rates: list[float] = []
+    validation_roc_aucs: list[float] = []
     training_start = time.perf_counter()
 
     for epoch in range(config.n_epochs):
@@ -146,14 +155,28 @@ def train(
             global_step=global_step,
         )
 
+        validation_roc_auc = PairwiseRocAuc(
+            normalize=loss_name in NORMALIZED_EMBEDDING_LOSSES, seed=config.seed
+        )
         validation_loss, _ = run_epoch(
-            model, validation_loader, loss_fn, device, config
+            model,
+            validation_loader,
+            loss_fn,
+            device,
+            config,
+            roc_auc=validation_roc_auc,
+        )
+        roc_auc = validation_roc_auc.compute()
+        print(
+            f"  train loss {train_loss:.4f} | val loss {validation_loss:.4f} "
+            f"| val ROC AUC {roc_auc:.4f}"
         )
 
         is_best = validation_loss < best_validation_loss
         train_losses.append(train_loss)
         validation_losses.append(validation_loss)
         learning_rates.append(learning_rate)
+        validation_roc_aucs.append(roc_auc)
 
         writer.add_scalars(
             "Loss/epoch",
@@ -162,6 +185,7 @@ def train(
         )
 
         writer.add_scalar("LearningRate", learning_rate, epoch + 1)
+        writer.add_scalar(ROC_AUC_TAG, roc_auc, epoch + 1)
         writer.flush()
 
         if is_best:
@@ -177,6 +201,7 @@ def train(
         validation_losses,
         TRAINING_OUTPUT_DIR / f"{run_name}_loss.png",
         learning_rates,
+        validation_roc_aucs,
     )
 
 
@@ -242,6 +267,7 @@ def main() -> None:
         device,
         run_name,
         output_dir,
+        loss_name,
     )
 
 
