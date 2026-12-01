@@ -156,39 +156,47 @@ def plot_losses(
 ) -> None:
 
     epochs = range(1, len(train_losses) + 1)
-    n_columns = 2 if validation_roc_aucs else 1
-    n_rows = 2 if learning_rates else 1
-    fig = plt.figure(figsize=(6 * n_columns, 6 if learning_rates else 4))
-    grid = fig.add_gridspec(
-        n_rows, n_columns, height_ratios=(2, 1) if learning_rates else None
-    )
+    height_ratios = [2.0]
 
-    loss_ax = fig.add_subplot(grid[0, 0])
+    if validation_roc_aucs:
+        height_ratios.append(1.5)
+
+    if learning_rates:
+        height_ratios.append(1.0)
+
+    fig, axes = plt.subplots(
+        len(height_ratios),
+        1,
+        figsize=(6, 2 * sum(height_ratios)),
+        sharex=True,
+        height_ratios=height_ratios,
+        squeeze=False,
+    )
+    panels = iter(axes[:, 0])
+
+    loss_ax = next(panels)
     loss_ax.plot(epochs, train_losses, marker="o", label="train")
     loss_ax.plot(epochs, validation_losses, marker="o", label="validation")
     loss_ax.set_ylabel("loss")
     loss_ax.legend()
 
     if validation_roc_aucs:
-        roc_auc_ax = fig.add_subplot(grid[0, 1], sharex=loss_ax)
+        roc_auc_ax = next(panels)
         roc_auc_ax.plot(
             range(1, len(validation_roc_aucs) + 1),
             validation_roc_aucs,
             marker="o",
             color="tab:orange",
         )
-        roc_auc_ax.set_ylabel("validation pairwise ROC AUC")
-        roc_auc_ax.set_xlabel("epoch")
+        roc_auc_ax.set_ylabel("validation ROC AUC")
 
     if learning_rates:
-        lr_ax = fig.add_subplot(grid[1, 0], sharex=loss_ax)
+        lr_ax = next(panels)
         lr_ax.plot(range(1, len(learning_rates) + 1), learning_rates, color="tab:green")
         lr_ax.set_ylabel("learning rate")
         lr_ax.ticklabel_format(axis="y", style="sci", scilimits=(0, 0))
-        lr_ax.set_xlabel("epoch")
-        loss_ax.tick_params(labelbottom=False)
-    else:
-        loss_ax.set_xlabel("epoch")
+
+    axes[-1, 0].set_xlabel("epoch")
 
     fig.tight_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
