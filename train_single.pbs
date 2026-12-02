@@ -1,0 +1,37 @@
+#!/bin/bash
+#PBS -N train_single
+#PBS -l select=1:ncpus=4:mem=24gb:ngpus=1:gpu_type=L40S
+#PBS -l walltime=08:00:00
+
+# One training run, configured through qsub -v:
+#   EXPERIMENT=spatial_transformer|geo_transformer LOSS=infonce|discriminative
+#   EPOCHS OUT_DIM RUN_TAG
+
+set -euo pipefail
+
+cd "$PBS_O_WORKDIR"
+module purge
+
+export PATH="$HOME/.local/bin:$PATH"
+export UV_PYTHON_PREFERENCE=only-managed
+
+uv sync --frozen
+
+.venv/bin/python -c "import torch; print('cuda available:', torch.cuda.is_available())"
+
+EXPERIMENT="${EXPERIMENT:-spatial_transformer}"
+LOSS="${LOSS:-infonce}"
+EPOCHS="${EPOCHS:-50}"
+OUT_DIM="${OUT_DIM:-3}"
+RUN_TAG="${RUN_TAG:-}"
+
+case "$EXPERIMENT" in
+    spatial_transformer) module="train.spatial_transformer.train" ;;
+    geo_transformer) module="train.geo_transformer.geo_train" ;;
+    *) echo "unknown EXPERIMENT: $EXPERIMENT (use spatial_transformer or geo_transformer)" >&2; exit 1 ;;
+esac
+
+output_dir="trained_models/$EXPERIMENT"
+echo "=== $module --loss $LOSS --epochs $EPOCHS --out-dim $OUT_DIM -> $output_dir${RUN_TAG:+/$RUN_TAG} ==="
+
+.venv/bin/python -m "$module" --loss "$LOSS" --epochs "$EPOCHS" --out-dim "$OUT_DIM" --output-dir "$output_dir" --run-tag "$RUN_TAG"
