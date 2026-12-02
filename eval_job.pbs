@@ -23,6 +23,7 @@ SPATIAL_MODULE="evals.spatial_transformer.spatial_eval"
 
 EVAL_SET="${EVAL_SET:-all}"
 CLUSTERINGS="${CLUSTERINGS:-clue agglomerative}"
+LOSSES="${LOSSES:-infonce discriminative}"
 EXTRA_ARGS="${EXTRA_ARGS:-}"
 RUN_TAG="${RUN_TAG:-}"
 TAG_DIR="${RUN_TAG:+/$RUN_TAG}"
@@ -43,15 +44,13 @@ latest_checkpoint() {
     ls trained_models/"$1$TAG_DIR"/"$2"_"$3"_*_best.pt 2>/dev/null | sort | tail -n 1 || true
 }
 
-GEO_EVALS=(
-    "$GEO_MODULE $(latest_checkpoint geo_transformer geo infonce)"
-    "$GEO_MODULE $(latest_checkpoint geo_transformer geo discriminative)"
-)
+GEO_EVALS=()
+SPATIAL_EVALS=()
 
-SPATIAL_EVALS=(
-    "$SPATIAL_MODULE $(latest_checkpoint spatial_transformer spatial infonce)"
-    "$SPATIAL_MODULE $(latest_checkpoint spatial_transformer spatial discriminative)"
-)
+for loss in $LOSSES; do
+    GEO_EVALS+=("$GEO_MODULE $(latest_checkpoint geo_transformer geo "$loss")")
+    SPATIAL_EVALS+=("$SPATIAL_MODULE $(latest_checkpoint spatial_transformer spatial "$loss")")
+done
 
 case "$EVAL_SET" in
     all) EVALS=("${GEO_EVALS[@]}" "${SPATIAL_EVALS[@]}") ;;

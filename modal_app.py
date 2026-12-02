@@ -142,7 +142,7 @@ def evaluate_experiment(
     return n_failed
 
 
-@app.function(gpu="L40S", timeout=DAY_SECONDS, volumes=volumes)
+@app.function(gpu="L4", timeout=DAY_SECONDS, volumes=volumes)
 def run_experiment(
     experiment: str,
     loss: str,
